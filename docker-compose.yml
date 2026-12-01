@@ -1,0 +1,70 @@
+# Separate project: will not touch the existing "resolve" stack.
+name: formapp
+
+services:
+  db:
+    image: postgres:17.8-alpine          # same image you already have, no download needed
+    container_name: formapp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - formapp-pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      - "${DB_PORT:-5433}:5432"          # 5433 on your PC, so it never clashes with resolve-postgres (5432)
+    networks:
+      - formapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: ./app
+    image: formapp-app:latest
+    container_name: formapp-app
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    ports:
+      - "${APP_PORT:-4008}:3000"         # 4000 on your PC (3000 is Grafana in the resolve stack)
+    networks:
+      - formapp-network
+    depends_on:
+      db:
+        condition: service_healthy
+
+  pgadmin:
+    image: dpage/pgadmin4:9.12           # same image you already have
+    container_name: formapp-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    volumes:
+      - formapp-pgadmin:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    ports:
+      - "${PGADMIN_PORT:-5051}:80"
+    networks:
+      - formapp-network
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  formapp-network:
+    name: formapp-network
+
+volumes:
+  formapp-pgdata:
+    name: formapp-pgdata
+  formapp-pgadmin:
+    name: formapp-pgadmin

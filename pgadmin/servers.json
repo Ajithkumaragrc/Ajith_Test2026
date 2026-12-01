@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Form App DB",
+      "Group": "Servers",
+      "Host": "formapp-postgres",
+      "Port": 5432,
+      "MaintenanceDB": "formdb",
+      "Username": "admin",
+      "SSLMode": "prefer"
+    }
+  }
+}
